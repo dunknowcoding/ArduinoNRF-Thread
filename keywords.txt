@@ -27,6 +27,11 @@ isAttached	KEYWORD2
 rloc16	KEYWORD2
 getEui64	KEYWORD2
 instance	KEYWORD2
+coapStart	KEYWORD2
+onCoapGet	KEYWORD2
+onCoapPost	KEYWORD2
+coapPost	KEYWORD2
+coapGet	KEYWORD2
 
 #######################################
 # Constants (LITERAL1)

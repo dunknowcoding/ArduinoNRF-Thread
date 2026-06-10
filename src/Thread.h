@@ -73,6 +73,27 @@ public:
     // EUI-64 (factory-unique, derived from FICR.DEVICEID).
     static void getEui64(uint8_t eui[8]);
 
+    // -- CoAP (text payloads) ------------------------------------------------
+    //
+    // A thin, sketch-friendly layer over the official OpenThread CoAP API.
+    // Server: register handlers per URI path, then peers reach them at
+    // coap://[address]:5683/path. Client: fire-and-forget POST and async GET.
+    // Payloads are C strings (up to ~120 bytes). For anything richer use the
+    // full otCoap API via instance().
+
+    typedef const char *(*CoapGetHandler)();              // return the resource text
+    typedef void (*CoapPostHandler)(const char *payload); // act on received text
+    typedef void (*CoapReplyHandler)(const char *payload); // NULL on timeout
+
+    static Status coapStart(uint16_t port = 5683);
+    static Status onCoapGet(const char *path, CoapGetHandler handler);
+    static Status onCoapPost(const char *path, CoapPostHandler handler);
+
+    // destAddr: any IPv6 string - a node's mesh-local address, or "ff03::1"
+    // to reach every node in the mesh (POST only).
+    static Status coapPost(const char *destAddr, const char *path, const char *text);
+    static Status coapGet(const char *destAddr, const char *path, CoapReplyHandler onReply);
+
     // Escape hatch: the raw otInstance for direct OpenThread API use.
     static otInstance *instance();
 };

@@ -16,6 +16,13 @@ C API stays one `Thread.instance()` away.
   `process()` in `loop()`. The first board promotes itself to Leader; every
   further board with the same credentials attaches and gets promoted to Router
   as the mesh grows.
+- **CoAP built in.** Register text resources with `onCoapGet()/onCoapPost()`
+  and reach any node (or the whole mesh at `ff03::1`) with
+  `coapPost()/coapGet()` — the same protocol Matter devices and Linux
+  `coap-client` speak.
+- **Survives reboots.** The operational dataset, network key sequence and
+  frame counters persist in two dedicated flash pages (OpenThread's two-swap
+  settings store over raw NVMC); a rebooted node re-attaches by itself.
 - **Two API levels.** The friendly `Thread` object for bring-up and role/state
   queries — and the **official OpenThread C API** (`otXxx()` from
   `<openthread/...>`) for everything else, via `Thread.instance()`. Nothing is
@@ -96,6 +103,7 @@ join as **child** and get promoted to **router**.
 | [`FormNetwork`](examples/FormNetwork) | The hello-world: form/join a mesh and watch the role change on the serial monitor |
 | [`NetworkInfo`](examples/NetworkInfo) | A live mesh dashboard — role, addresses, partition, neighbor table with RSSI — using the official `otXxx()` API |
 | [`UdpBroadcast`](examples/UdpBroadcast) | Real data across the mesh: every node multicasts a numbered hello over UDP and prints what it hears |
+| [`CoapLamp`](examples/CoapLamp) | A CoAP server on every node (`GET`/`POST /led`) — the boards toggle each other's LEDs over the mesh |
 
 Verified two-board output of `UdpBroadcast` (board 2's serial monitor):
 
@@ -123,6 +131,13 @@ Thread.isAttached();             // child, router or leader
 Thread.rloc16();                 // mesh-internal short address
 Thread.getEui64(buf8);           // factory-unique 64-bit id (FICR)
 
+// CoAP, text payloads (full otCoap API available via instance()):
+Thread.coapStart();                          // server on :5683
+Thread.onCoapGet("led", []() { return "on"; });
+Thread.onCoapPost("led", [](const char *s) { /* act on s */ });
+Thread.coapPost("ff03::1", "led", "toggle"); // POST to one node or the mesh
+Thread.coapGet(addr, "led", [](const char *reply) { /* NULL on timeout */ });
+
 otInstance *ot = Thread.instance();   // the official OpenThread C API
 ```
 
@@ -145,12 +160,17 @@ The build is configured by `src/arduino-ot-config.h` (FTD role, software MAC,
 no CSL/commissioner/joiner/border-router) since Arduino cannot pass per-library
 compiler flags.
 
+Persistent settings use OpenThread's two-swap flash store over raw NVMC
+writes, in two 4 KB pages directly below the bootloader (default `0xF2000`,
+override with `NIUSTHREAD_SETTINGS_FLASH_BASE`) — clear of the application,
+the core's EEPROM region, and the bootloader itself.
+
 Current limitations, by design of the bring-up scope:
 
-- **Settings live in RAM** — a reboot loses the dataset and the node simply
-  re-attaches; an NVMC flash backend is future work.
 - No CSL receiver (sleepy-child long polling), commissioner, joiner or border
   router roles yet.
+- One outstanding `coapGet()` at a time; CoAP payloads are text up to ~120
+  bytes (use the full `otCoap` API for more).
 - Logging defaults to `OT_LOG_LEVEL_NOTE` on `Serial`.
 
 ## License

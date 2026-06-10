@@ -39,6 +39,7 @@ extern "C" {
 #include <openthread/platform/alarm-milli.h>
 #include <openthread/platform/alarm-micro.h>
 #include <openthread/platform/entropy.h>
+#include <openthread/platform/flash.h>
 #include <openthread/platform/logging.h>
 #include <openthread/platform/memory.h>
 #include <openthread/platform/misc.h>
@@ -277,7 +278,116 @@ extern "C" void otPlatLog(otLogLevel aLogLevel, otLogRegion aLogRegion, const ch
 }
 
 // =============================================================================
-// Settings - RAM-backed key-value store (volatile; NVMC backend is future work)
+// Settings - flash-backed via OpenThread's generic two-swap driver
+// =============================================================================
+//
+// With OPENTHREAD_CONFIG_PLATFORM_FLASH_API_ENABLE=1 (arduino-ot-config.h)
+// the OT core's utils/flash.cpp implements the settings store (records,
+// compaction, swap) and only needs these five otPlatFlash* primitives.
+//
+// Region: two 4 KB pages directly below the Adafruit bootloader (0xF4000 on
+// the verified 1 MB fleet) - far above the application ceiling (the largest
+// app profile ends at 0xE9000) and clear of the core's EEPROM-emulation
+// region. Override NIUSTHREAD_SETTINGS_FLASH_BASE for a custom layout.
+//
+// Note: the OT driver re-writes record-header words to clear flag bits
+// (add-complete / deleted). That is why this uses raw NVMC word writes - the
+// flash AND-semantics make bit-clearing rewrites valid. A page erase (on
+// swap compaction) stalls code-from-flash execution up to ~85 ms; settings
+// writes are rare (dataset / key-counter saves), so the radio just sees an
+// occasional retransmit.
+
+#if OPENTHREAD_CONFIG_PLATFORM_FLASH_API_ENABLE
+
+#ifndef NIUSTHREAD_SETTINGS_FLASH_BASE
+#define NIUSTHREAD_SETTINGS_FLASH_BASE 0x000F2000UL
+#endif
+#define SETTINGS_SWAP_SIZE 4096UL // one nRF52840 flash page per swap
+
+#define NVMC_REG(o) (*(volatile uint32_t *)(0x4001E000UL + (o)))
+#define NVMC_READY     0x400
+#define NVMC_CONFIG    0x504
+#define NVMC_ERASEPAGE 0x508
+
+static void nvmcMode(uint32_t mode)
+{
+    while (NVMC_REG(NVMC_READY) == 0UL)
+    {
+    }
+    NVMC_REG(NVMC_CONFIG) = mode; // 0=read, 1=write, 2=erase
+    while (NVMC_REG(NVMC_READY) == 0UL)
+    {
+    }
+}
+
+static uint32_t swapBase(uint8_t aSwapIndex)
+{
+    return NIUSTHREAD_SETTINGS_FLASH_BASE + ((aSwapIndex != 0) ? SETTINGS_SWAP_SIZE : 0UL);
+}
+
+extern "C" void otPlatFlashInit(otInstance *aInstance) { (void)aInstance; }
+
+extern "C" uint32_t otPlatFlashGetSwapSize(otInstance *aInstance)
+{
+    (void)aInstance;
+    return SETTINGS_SWAP_SIZE;
+}
+
+extern "C" void otPlatFlashErase(otInstance *aInstance, uint8_t aSwapIndex)
+{
+    (void)aInstance;
+    nvmcMode(2);
+    NVMC_REG(NVMC_ERASEPAGE) = swapBase(aSwapIndex);
+    nvmcMode(0);
+}
+
+extern "C" void otPlatFlashRead(otInstance *aInstance, uint8_t aSwapIndex, uint32_t aOffset, void *aData, uint32_t aSize)
+{
+    (void)aInstance;
+    memcpy(aData, (const void *)(swapBase(aSwapIndex) + aOffset), aSize);
+}
+
+extern "C" void otPlatFlashWrite(otInstance *aInstance, uint8_t aSwapIndex, uint32_t aOffset, const void *aData, uint32_t aSize)
+{
+    (void)aInstance;
+
+    // The OT flash driver keeps records 4-byte aligned; pad a trailing
+    // partial word with 0xFF (no-op bits) just in case.
+    volatile uint32_t *dst = (volatile uint32_t *)(swapBase(aSwapIndex) + (aOffset & ~3UL));
+    const uint8_t     *src = (const uint8_t *)aData;
+
+    nvmcMode(1);
+
+    while (aSize >= 4)
+    {
+        uint32_t word;
+        memcpy(&word, src, 4);
+        *dst++ = word;
+        while (NVMC_REG(NVMC_READY) == 0UL)
+        {
+        }
+        src += 4;
+        aSize -= 4;
+    }
+
+    if (aSize > 0)
+    {
+        uint32_t word = 0xFFFFFFFFUL;
+        memcpy(&word, src, aSize);
+        *dst = word;
+        while (NVMC_REG(NVMC_READY) == 0UL)
+        {
+        }
+    }
+
+    nvmcMode(0);
+}
+
+#else // !OPENTHREAD_CONFIG_PLATFORM_FLASH_API_ENABLE
+
+// =============================================================================
+// Settings - RAM-backed key-value store (fallback when the flash backend is
+// disabled; volatile, a reboot loses the dataset)
 // =============================================================================
 
 #define SETTINGS_SLOT_COUNT 24
@@ -404,6 +514,8 @@ extern "C" void otPlatSettingsWipe(otInstance *aInstance)
     (void)aInstance;
     memset(sSettings, 0, sizeof(sSettings));
 }
+
+#endif // !OPENTHREAD_CONFIG_PLATFORM_FLASH_API_ENABLE
 
 // =============================================================================
 // Tasklets - polled from Thread.process(), so the signal is a no-op

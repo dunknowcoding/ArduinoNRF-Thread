@@ -46,6 +46,13 @@
 #define OPENTHREAD_CONFIG_TCP_ENABLE 0
 #define OPENTHREAD_CONFIG_COAP_API_ENABLE 1
 
+// Persistent settings: the OT core's generic two-swap flash driver
+// (utils/flash.cpp) over raw NVMC writes - dataset, network key sequence and
+// frame counters survive reboots. Region: 2 x 4 KB pages at
+// NIUSTHREAD_SETTINGS_FLASH_BASE (default 0xF2000, directly below the
+// bootloader; see platform_impl.cpp).
+#define OPENTHREAD_CONFIG_PLATFORM_FLASH_API_ENABLE 1
+
 // ---- Logging ------------------------------------------------------------------
 // Routed to Serial by otPlatLog() in platform_impl.cpp. NOTE keeps role
 // transitions and attach failures visible without the INFO firehose.
