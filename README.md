@@ -105,6 +105,8 @@ join as **child** and get promoted to **router**.
 | [`UdpBroadcast`](examples/UdpBroadcast) | Real data across the mesh: every node multicasts a numbered hello over UDP and prints what it hears |
 | [`CoapLamp`](examples/CoapLamp) | A CoAP server on every node (`GET`/`POST /led`) — the boards toggle each other's LEDs over the mesh |
 | [`ThreadCli`](examples/ThreadCli) | The full official OpenThread CLI on the serial monitor — `state`, `dataset`, `ping`, `udp`, everything `ot-cli-ftd` can do |
+| [`CommissionerNode`](examples/CommissionerNode) | Real Thread commissioning, admitting side: form a network and admit joiners by passphrase (PSKd) |
+| [`JoinerNode`](examples/JoinerNode) | Real Thread commissioning, joining side: **no credentials in the sketch** — discover, EC-JPAKE with the PSKd, receive the network key over DTLS, attach |
 
 Verified two-board output of `UdpBroadcast` (board 2's serial monitor):
 
@@ -129,6 +131,14 @@ Thread.process();                // call from loop() - alarms, radio, tasklets
 Thread.setLinkMode(ThreadClass::LINK_SED, 1000); // sleepy end device,
                                  // 1 s poll; LINK_MED = always-on end device,
                                  // LINK_ROUTER = full device (default)
+
+// Real commissioning (MeshCoP) - admit devices by passphrase instead of
+// sharing the network key:
+Thread.commissionerStart();                  // on an attached node
+Thread.commissionerAddJoiner("J01NME", 600); // open a 10-min joiner window
+// ...and on the factory-fresh device (no setNetwork() needed):
+Thread.joinNetwork("J01NME");                // poll Thread.joinResult()
+Thread.eraseNetwork();                       // forget stored credentials
 
 Thread.role();                   // ROLE_DISABLED/DETACHED/CHILD/ROUTER/LEADER
 Thread.roleString();             // "leader", ...

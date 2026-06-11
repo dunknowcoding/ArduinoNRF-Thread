@@ -537,8 +537,9 @@ extern "C" void nrfOtPlatformInit(void)
 
 #if !OPENTHREAD_CONFIG_HEAP_EXTERNAL_ENABLE && defined(MBEDTLS_MEMORY_BUFFER_ALLOC_C)
     // mbedtls runs on its static-buffer allocator (no libc heap): md/hmac
-    // contexts allocate from here during MLE key derivation.
-    static uint8_t sMbedtlsHeap[8192];
+    // contexts during MLE key derivation, and the MeshCoP DTLS session
+    // (EC-JPAKE handshake + SSL buffers) while commissioning runs.
+    static uint8_t sMbedtlsHeap[24576];
     mbedtls_memory_buffer_alloc_init(sMbedtlsHeap, sizeof(sMbedtlsHeap));
 #endif
 }

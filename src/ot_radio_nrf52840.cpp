@@ -1,4 +1,4 @@
-// ot_radio_nrf52840.cpp - OpenThread radio platform (otPlatRadio*) on the
+﻿// ot_radio_nrf52840.cpp - OpenThread radio platform (otPlatRadio*) on the
 // nRF52840's own RADIO peripheral in IEEE 802.15.4 (250 kbit) mode.
 //
 // The register recipe (MODE/PCNF/CRC/SFD/FREQUENCY) is the configuration that
@@ -212,6 +212,25 @@ static uint8_t  sSrcMatchExtCount;
 // IEEE 802.15.4 energy-detect threshold register granularity: EDSAMPLE/CCA ED
 // values are roughly dBm + 94 (0 == -94 dBm, the radio's measurement floor).
 #define ED_FLOOR_DBM (-94)
+
+// SWD-readable diagnostic counters (find `gNiusRadioDiag` in the .map):
+//  [0] RX END events          [1] RX CRC ok          [2] RX CRC error
+//  [3] RX accepted (queued)   [4] RX filtered out    [5] acks transmitted
+//  [6] RX parse failures      [7] TX frames started  [8] TX END (sent)
+//  [9] acks received (match)  [10] CCA busy          [11] RX slots overrun
+//  [12] RX END while ack-waiting     [13] CRC error while ack-waiting
+//  [14] ack frame, seq mismatch      [15] ack frame, not ack-waiting
+//  Timestamps (TIMER3 us, last occurrence) and recovery counter:
+//  [16] TX END   [17] back-in-RX after TX END   [18] first END in ackwait
+//  [19] RX END of frame we will ack  [20] ack hold-off done  [21] ack TX END
+//  [22] otPlatRadioReceive() calls (SubMac ack-timeout recovery)
+extern "C" {
+__attribute__((used)) volatile uint32_t gNiusRadioDiag[24];
+// Header bytes (PHR + first 19 MHR bytes) of the most recent frame the
+// address filter dropped - SWD-readable post-mortem for ack failures.
+__attribute__((used)) volatile uint8_t gNiusRadioFiltHdr[20];
+}
+#define DIAG(i) (gNiusRadioDiag[i]++)
 
 static inline uint32_t criticalEnter(void)
 {
@@ -468,6 +487,7 @@ extern "C" void RADIO_IRQHandler(void)
         if (sState == kStateCca)
         {
             sTxEvent = kTxEventCcaBusy;
+            DIAG(10);
             radioEnterRx();
         }
     }
@@ -491,6 +511,11 @@ extern "C" void RADIO_IRQHandler(void)
     {
         RADIO_REG(R_EVENTS_CRCERROR) = 0;
         RADIO_REG(R_EVENTS_END) = 0; // END fired together with CRCERROR
+        DIAG(2);
+        if (sAckWait)
+        {
+            DIAG(13);
+        }
         if (sState == kStateRx)
         {
             RADIO_REG(R_TASKS_START) = 1; // same slot, just listen again
@@ -500,19 +525,23 @@ extern "C" void RADIO_IRQHandler(void)
     if (RADIO_REG(R_EVENTS_END) != 0)
     {
         RADIO_REG(R_EVENTS_END) = 0;
+        DIAG(0);
 
         switch (sState)
         {
         case kStateTx:
         {
             // Outgoing frame is on the air.
+            DIAG(8);
             bool wantAck = (sTxFrame.mPsdu[0] & (FCF_ACK_REQUEST & 0xFF)) != 0;
 
             if (wantAck)
             {
+                gNiusRadioDiag[16] = nrfTimer3().counter();
                 sAckWait    = true;
                 sAckWaitSeq = sTxFrame.mPsdu[2];
                 radioEnterRx(); // listen for the imm-ack
+                gNiusRadioDiag[17] = nrfTimer3().counter();
             }
             else
             {
@@ -524,6 +553,7 @@ extern "C" void RADIO_IRQHandler(void)
 
         case kStateAckTx:
             // Our immediate ack went out; resume listening.
+            gNiusRadioDiag[21] = nrfTimer3().counter();
             radioEnterRx();
             break;
 
@@ -531,12 +561,19 @@ extern "C" void RADIO_IRQHandler(void)
         {
             RxSlot &slot = sRxSlots[sCurrentSlot];
 
+            if (sAckWait)
+            {
+                DIAG(12);
+                gNiusRadioDiag[18] = nrfTimer3().counter();
+            }
+
             if (RADIO_REG(R_EVENTS_CRCOK) == 0)
             {
                 // END without CRCOK (CRCERROR path already restarted RX).
                 break;
             }
             RADIO_REG(R_EVENTS_CRCOK) = 0;
+            DIAG(1);
 
             uint8_t phr = slot.buf[0];
 
@@ -554,6 +591,14 @@ extern "C" void RADIO_IRQHandler(void)
             // Imm-ack we are waiting for after a TX?
             if (parsed && (info.fcf & FCF_TYPE_MASK) == FCF_TYPE_ACK)
             {
+                if (!sAckWait)
+                {
+                    DIAG(15);
+                }
+                else if (info.seq != sAckWaitSeq)
+                {
+                    DIAG(14);
+                }
                 if (sAckWait && info.seq == sAckWaitSeq && sTxEvent == kTxEventNone)
                 {
                     sAckWait = false;
@@ -565,9 +610,15 @@ extern "C" void RADIO_IRQHandler(void)
                     sAckRxFrame.mInfo.mRxInfo.mLqi  = rssiToLqi(rssi);
                     sAckRxFrame.mInfo.mRxInfo.mTimestamp = radioTimeUs();
                     sTxEvent = kTxEventAcked;
+                    DIAG(9);
                 }
                 RADIO_REG(R_TASKS_START) = 1; // acks are never queued upward
                 break;
+            }
+
+            if (!parsed)
+            {
+                DIAG(6);
             }
 
             bool accept = sPromiscuous ||
@@ -576,9 +627,15 @@ extern "C" void RADIO_IRQHandler(void)
 
             if (!accept)
             {
+                DIAG(4);
+                for (uint8_t i = 0; i < sizeof(gNiusRadioFiltHdr); i++)
+                {
+                    gNiusRadioFiltHdr[i] = slot.buf[i];
+                }
                 RADIO_REG(R_TASKS_START) = 1;
                 break;
             }
+            DIAG(3);
 
             slot.rssi      = rssi;
             slot.lqi       = rssiToLqi(rssi);
@@ -601,11 +658,28 @@ extern "C" void RADIO_IRQHandler(void)
                 sAckTxBuf[2] = 0;
                 sAckTxBuf[3] = info.seq;
 
+                // 802.15.4 aTurnaroundTime: the ack SFD may not hit the air
+                // before 192 us after the frame end - the SENDER needs that
+                // long to turn its radio around to RX. Our ISR path is so
+                // short the ack would otherwise start at ~70 us and the peer
+                // would MISS it (this made every unicast in the network ride
+                // on retransmits). Hold off so preamble starts at ~192 us:
+                // ~150 us here + ~40 us TXEN ramp.
+                {
+                    uint32_t t0 = nrfTimer3().counter();
+                    gNiusRadioDiag[19] = t0;
+                    while ((uint32_t)(nrfTimer3().counter() - t0) < 145U)
+                    {
+                    }
+                    gNiusRadioDiag[20] = nrfTimer3().counter();
+                }
+
                 RADIO_REG(R_PACKETPTR) = (uint32_t)sAckTxBuf;
                 RADIO_REG(R_EVENTS_DISABLED) = 0;
                 RADIO_REG(R_SHORTS) = SH_DISABLED_TXEN | SH_TXREADY_START;
                 RADIO_REG(R_TASKS_DISABLE) = 1;
                 sState = kStateAckTx;
+                DIAG(5);
             }
             else
             {
@@ -790,7 +864,20 @@ otError otPlatRadioReceive(otInstance *aInstance, uint8_t aChannel)
 
     uint32_t m = criticalEnter();
 
+    gNiusRadioDiag[22]++;
     sAckWait = false; // a new Receive() abandons any stale ack wait
+
+    // The stack calls Receive() right after every delivered frame - which is
+    // exactly while our immediate ack for that frame is ON THE AIR. Touching
+    // the radio here would DISABLE mid-transmission and clip the ack (the
+    // peer then retransmits everything; unicasts ride on retries). The ack
+    // path returns to RX on this same channel by itself, so there is nothing
+    // to do.
+    if (sState == kStateAckTx && sChannel == aChannel)
+    {
+        criticalExit(m);
+        return OT_ERROR_NONE;
+    }
 
     if (sChannel != aChannel || sState != kStateRx)
     {
@@ -819,6 +906,12 @@ otError otPlatRadioTransmit(otInstance *aInstance, otRadioFrame *aFrame)
         return OT_ERROR_INVALID_STATE;
     }
 
+    // An immediate ack may be in flight (it lives outside the OT state
+    // machine); give it the ~0.5 ms it needs instead of failing the Transmit.
+    for (uint32_t spin = 0; sState == kStateAckTx && spin < 200000U; ++spin)
+    {
+    }
+
     uint32_t m = criticalEnter();
 
     if (sState != kStateRx && sState != kStateSleep)
@@ -830,6 +923,7 @@ otError otPlatRadioTransmit(otInstance *aInstance, otRadioFrame *aFrame)
     sAckWait  = false;
     sTxEvent  = kTxEventNone;
     sTxPending = true;
+    DIAG(7);
 
     if (sChannel != aFrame->mChannel)
     {

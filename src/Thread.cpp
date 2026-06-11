@@ -1,6 +1,6 @@
 // Thread.cpp - Arduino wrapper around the vendored OpenThread core.
 
-#include "Thread.h"
+#include "ArduinoNRF_Thread.h" // Thread.h + ARDUINONRF_THREAD_VERSION
 
 #include <string.h>
 
@@ -15,6 +15,8 @@ extern "C" {
 #include <openthread/ip6.h>
 #include <openthread/link.h>
 #include <openthread/message.h>
+#include <openthread/commissioner.h>
+#include <openthread/joiner.h>
 #include <openthread/platform/radio.h>
 #if OPENTHREAD_CONFIG_COAP_API_ENABLE
 #include <openthread/coap.h>
@@ -105,6 +107,27 @@ ThreadClass::Status ThreadClass::setNetwork(const char   *networkName,
     dataset.mChannel = channel;
     dataset.mComponents.mIsChannelPresent = true;
 
+    // The Joiner Entrust message (commissioning) refuses to build unless the
+    // dataset also carries ChannelMask, PSKc and SecurityPolicy - keep the
+    // dataset complete so a node made with setNetwork() can commission others.
+    dataset.mChannelMask = (otChannelMask)(1UL << channel);
+    dataset.mComponents.mIsChannelMaskPresent = true;
+
+    // PSKc only matters for external (border-router based) commissioners; we
+    // commission on-mesh with PSKd. Derive a stable value from the key.
+    for (size_t i = 0; i < OT_PSKC_MAX_SIZE; i++)
+    {
+        dataset.mPskc.m8[i] = (uint8_t)(networkKey[i] ^ 0xA5U);
+    }
+    dataset.mComponents.mIsPskcPresent = true;
+
+    dataset.mSecurityPolicy.mRotationTime                 = 672;
+    dataset.mSecurityPolicy.mObtainNetworkKeyEnabled      = true;
+    dataset.mSecurityPolicy.mNativeCommissioningEnabled   = true;
+    dataset.mSecurityPolicy.mRoutersEnabled               = true;
+    dataset.mSecurityPolicy.mExternalCommissioningEnabled = true;
+    dataset.mComponents.mIsSecurityPolicyPresent          = true;
+
     return (otDatasetSetActive(sInstance, &dataset) == OT_ERROR_NONE) ? THREAD_OK : THREAD_INTERNAL;
 }
 
@@ -163,6 +186,116 @@ ThreadClass::Status ThreadClass::setLinkMode(LinkMode mode, uint32_t pollPeriodM
     }
 
     return (otThreadSetLinkMode(sInstance, cfg) == OT_ERROR_NONE) ? THREAD_OK : THREAD_INTERNAL;
+}
+
+ThreadClass::Status ThreadClass::commissionerStart()
+{
+    if (sInstance == nullptr)
+    {
+        return THREAD_NOT_STARTED;
+    }
+    if (!isAttached())
+    {
+        return THREAD_INTERNAL;
+    }
+    if (otCommissionerGetState(sInstance) != OT_COMMISSIONER_STATE_DISABLED)
+    {
+        return THREAD_OK; // already petitioning or active
+    }
+    return (otCommissionerStart(sInstance, nullptr, nullptr, nullptr) == OT_ERROR_NONE)
+               ? THREAD_OK
+               : THREAD_INTERNAL;
+}
+
+bool ThreadClass::commissionerActive()
+{
+    return (sInstance != nullptr) &&
+           (otCommissionerGetState(sInstance) == OT_COMMISSIONER_STATE_ACTIVE);
+}
+
+ThreadClass::Status ThreadClass::commissionerAddJoiner(const char *pskd, uint32_t timeoutSec)
+{
+    if (sInstance == nullptr)
+    {
+        return THREAD_NOT_STARTED;
+    }
+    if (pskd == nullptr)
+    {
+        return THREAD_BAD_PARAM;
+    }
+    // nullptr EUI-64 = admit any joiner that presents this PSKd.
+    return (otCommissionerAddJoiner(sInstance, nullptr, pskd, timeoutSec) == OT_ERROR_NONE)
+               ? THREAD_OK
+               : THREAD_INTERNAL;
+}
+
+namespace {
+
+volatile ThreadClass::JoinResult sJoinResult = ThreadClass::JOIN_IDLE;
+
+extern "C" void handleJoinerDone(otError aError, void *aContext)
+{
+    (void)aContext;
+
+    if (aError == OT_ERROR_NONE)
+    {
+        // Joined: the joiner stored the operational dataset; bring Thread up.
+        otThreadSetEnabled(ThreadClass::instance(), true);
+        sJoinResult = ThreadClass::JOIN_OK;
+    }
+    else
+    {
+        sJoinResult = ThreadClass::JOIN_FAILED;
+    }
+}
+
+} // namespace
+
+ThreadClass::Status ThreadClass::joinNetwork(const char *pskd)
+{
+    if (sInstance == nullptr)
+    {
+        return THREAD_NOT_STARTED;
+    }
+    if (pskd == nullptr)
+    {
+        return THREAD_BAD_PARAM;
+    }
+    if (otIp6SetEnabled(sInstance, true) != OT_ERROR_NONE)
+    {
+        return THREAD_INTERNAL;
+    }
+
+    otError err = otJoinerStart(sInstance, pskd,
+                                nullptr,                    // provisioning URL
+                                "NiusRobotLab",             // vendor name
+                                "ArduinoNRF",               // vendor model
+                                ARDUINONRF_THREAD_VERSION,  // vendor sw version
+                                nullptr,                    // vendor data
+                                handleJoinerDone, nullptr);
+
+    if (err != OT_ERROR_NONE)
+    {
+        sJoinResult = JOIN_FAILED;
+        return THREAD_INTERNAL;
+    }
+
+    sJoinResult = JOIN_IN_PROGRESS;
+    return THREAD_OK;
+}
+
+ThreadClass::JoinResult ThreadClass::joinResult() { return sJoinResult; }
+
+ThreadClass::Status ThreadClass::eraseNetwork()
+{
+    if (sInstance == nullptr)
+    {
+        return THREAD_NOT_STARTED;
+    }
+    otThreadSetEnabled(sInstance, false);
+    otIp6SetEnabled(sInstance, false);
+    return (otInstanceErasePersistentInfo(sInstance) == OT_ERROR_NONE) ? THREAD_OK
+                                                                       : THREAD_INTERNAL;
 }
 
 void ThreadClass::process()

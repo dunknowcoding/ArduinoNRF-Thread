@@ -33,6 +33,12 @@ onCoapPost	KEYWORD2
 coapPost	KEYWORD2
 coapGet	KEYWORD2
 setLinkMode	KEYWORD2
+commissionerStart	KEYWORD2
+commissionerActive	KEYWORD2
+commissionerAddJoiner	KEYWORD2
+joinNetwork	KEYWORD2
+joinResult	KEYWORD2
+eraseNetwork	KEYWORD2
 
 #######################################
 # Constants (LITERAL1)
@@ -50,3 +56,7 @@ ROLE_LEADER	LITERAL1
 LINK_ROUTER	LITERAL1
 LINK_MED	LITERAL1
 LINK_SED	LITERAL1
+JOIN_IDLE	LITERAL1
+JOIN_IN_PROGRESS	LITERAL1
+JOIN_OK	LITERAL1
+JOIN_FAILED	LITERAL1

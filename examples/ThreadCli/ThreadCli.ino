@@ -52,7 +52,7 @@ void setup() {
   while (!Serial && millis() < 5000) {}
 
   Thread.begin();
-  Thread.setNetwork("ArduinoNRF", 11, 0xBEEF, kNetworkKey);
+  Thread.setNetwork("ArduinoNRF", 25, 0xBEEF, kNetworkKey);
   Thread.start();
 
   otCliInit(Thread.instance(), cliOutput, NULL);
@@ -63,13 +63,35 @@ void setup() {
 }
 
 void loop() {
-  static char   line[256];
-  static size_t fill = 0;
+  static char     line[256];
+  static size_t   fill = 0;
+  static uint32_t lastCharMs = 0;
 
   Thread.process();
 
-  while (Serial.available()) {
+  // Replayed stale bytes (see the note up top) can leave an unterminated
+  // junk prefix in the line buffer, which would poison every following
+  // command. A real command arrives as one burst, so a partial line that
+  // has been idle for 2 s is junk - drop it.
+  if (fill > 0 && millis() - lastCharMs > 2000) {
+    fill = 0;
+    Serial.print("\r\n> ");
+  }
+
+  // Throttled + bounded input polling: on some clones every USB OUT fetch
+  // can replay stale bytes, and polling at loop rate makes that a storm
+  // that starves Thread.process(). 20 Hz polling is plenty for typed input.
+  static uint32_t lastPollMs = 0;
+  if (millis() - lastPollMs < 50) {
+    return;
+  }
+  lastPollMs = millis();
+
+  uint8_t budget = 64;
+
+  while (Serial.available() && budget-- > 0) {
     char c = (char)Serial.read();
+    lastCharMs = millis();
 
     if (c == '\r' || c == '\n') {
       if (fill > 0) {

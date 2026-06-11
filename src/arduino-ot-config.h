@@ -46,6 +46,13 @@
 #define OPENTHREAD_CONFIG_TCP_ENABLE 0
 #define OPENTHREAD_CONFIG_COAP_API_ENABLE 1
 
+// On-mesh commissioning: a node can act as the Commissioner and admit
+// joiners by PSKd, and a factory-fresh node can join with otJoinerStart()
+// (MeshCoP DTLS / EC-JPAKE, software mbedtls - the handshake takes a few
+// seconds on the Cortex-M4).
+#define OPENTHREAD_CONFIG_COMMISSIONER_ENABLE 1
+#define OPENTHREAD_CONFIG_JOINER_ENABLE 1
+
 // Persistent settings: the OT core's generic two-swap flash driver
 // (utils/flash.cpp) over raw NVMC writes - dataset, network key sequence and
 // frame counters survive reboots. Region: 2 x 4 KB pages at

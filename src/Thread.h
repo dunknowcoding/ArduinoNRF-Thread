@@ -73,6 +73,37 @@ public:
     // parent for queued frames).
     static Status setLinkMode(LinkMode mode, uint32_t pollPeriodMs = 1000);
 
+    // -- On-mesh commissioning (MeshCoP) ---------------------------------------
+    //
+    // Real Thread commissioning: an attached node becomes the Commissioner
+    // and admits new devices by a per-device passphrase (PSKd); a factory-
+    // fresh device joins with joinNetwork(pskd) - no shared network key in
+    // the sketch. The DTLS / EC-JPAKE handshake runs in software and takes a
+    // few seconds; keep calling process().
+
+    static Status commissionerStart();   // requires isAttached()
+    static bool   commissionerActive();
+    // Admit any joiner presenting this PSKd (6..32 chars, uppercase
+    // alphanumeric without I/O/Q/Z) for timeoutSec seconds.
+    static Status commissionerAddJoiner(const char *pskd, uint32_t timeoutSec = 300);
+
+    enum JoinResult : uint8_t {
+        JOIN_IDLE = 0,       // joinNetwork() not called
+        JOIN_IN_PROGRESS,    // discovery / DTLS handshake running
+        JOIN_OK,             // joined; Thread protocol already started
+        JOIN_FAILED,         // see log; call joinNetwork() to retry
+    };
+
+    // Join a network whose Commissioner has admitted this PSKd. Asynchronous:
+    // poll joinResult() while calling process(). On success the dataset is
+    // stored (persists in flash) and Thread is started automatically.
+    static Status     joinNetwork(const char *pskd);
+    static JoinResult joinResult();
+
+    // Forget the stored network (dataset, keys, counters). Requires the
+    // stack to be stopped; takes effect immediately (instance resets state).
+    static Status eraseNetwork();
+
     // Event pump: alarms, radio events, OpenThread tasklets. Call from
     // loop() as often as possible.
     static void process();

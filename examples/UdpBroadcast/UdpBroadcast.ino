@@ -85,7 +85,7 @@ void setup() {
   while (!Serial && millis() < 3000) {}
 
   Thread.begin();
-  Thread.setNetwork("ArduinoNRF", 11, 0xBEEF, kNetworkKey);
+  Thread.setNetwork("ArduinoNRF", 25, 0xBEEF, kNetworkKey);
   Thread.start();
 
   // One UDP socket, bound to our port, receiving into handleUdp().

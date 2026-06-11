@@ -18,7 +18,7 @@
 
 // The credentials of your mesh. Make your own key for anything real!
 static const char    *kNetworkName = "ArduinoNRF";
-static const uint8_t  kChannel     = 11;      // 802.15.4 channel, 11..26
+static const uint8_t  kChannel     = 25;      // 802.15.4 channel, 11..26
 static const uint16_t kPanId       = 0xBEEF;
 static const uint8_t  kNetworkKey[16] = {
     0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,

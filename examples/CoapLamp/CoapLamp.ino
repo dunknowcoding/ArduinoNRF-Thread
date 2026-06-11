@@ -57,7 +57,7 @@ void setup() {
   applyLed();
 
   Thread.begin();
-  Thread.setNetwork("ArduinoNRF", 11, 0xBEEF, kNetworkKey);
+  Thread.setNetwork("ArduinoNRF", 25, 0xBEEF, kNetworkKey);
   Thread.start();
 
   Thread.coapStart();                       // CoAP server on port 5683
