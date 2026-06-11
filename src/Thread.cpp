@@ -13,6 +13,7 @@ extern "C" {
 #include <openthread/thread.h>
 #include <openthread/dataset.h>
 #include <openthread/ip6.h>
+#include <openthread/link.h>
 #include <openthread/message.h>
 #include <openthread/platform/radio.h>
 #if OPENTHREAD_CONFIG_COAP_API_ENABLE
@@ -129,6 +130,39 @@ ThreadClass::Status ThreadClass::stop()
     otThreadSetEnabled(sInstance, false);
     otIp6SetEnabled(sInstance, false);
     return THREAD_OK;
+}
+
+ThreadClass::Status ThreadClass::setLinkMode(LinkMode mode, uint32_t pollPeriodMs)
+{
+    if (sInstance == nullptr)
+    {
+        return THREAD_NOT_STARTED;
+    }
+
+    otLinkModeConfig cfg;
+
+    memset(&cfg, 0, sizeof(cfg));
+
+    switch (mode)
+    {
+    case LINK_ROUTER:
+        cfg.mRxOnWhenIdle = true;
+        cfg.mDeviceType   = true; // FTD: router eligible
+        cfg.mNetworkData  = true; // full network data
+        break;
+    case LINK_MED:
+        cfg.mRxOnWhenIdle = true;
+        break;
+    case LINK_SED:
+        // Radio sleeps between polls; the sub-MAC wakes it for each data
+        // request to the parent.
+        otLinkSetPollPeriod(sInstance, pollPeriodMs);
+        break;
+    default:
+        return THREAD_BAD_PARAM;
+    }
+
+    return (otThreadSetLinkMode(sInstance, cfg) == OT_ERROR_NONE) ? THREAD_OK : THREAD_INTERNAL;
 }
 
 void ThreadClass::process()

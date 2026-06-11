@@ -59,6 +59,20 @@ public:
     static Status start();
     static Status stop();
 
+    // -- Device link mode -----------------------------------------------------
+    //
+    // Default is a full router-eligible device. Call before or after start();
+    // changes take effect on the next attach cycle.
+    enum LinkMode : uint8_t {
+        LINK_ROUTER = 0, // full Thread device, may become router/leader (default)
+        LINK_MED    = 1, // minimal end device: always-on radio, never routes
+        LINK_SED    = 2, // sleepy end device: radio off between data polls
+    };
+
+    // pollPeriodMs only applies to LINK_SED (how often the child polls its
+    // parent for queued frames).
+    static Status setLinkMode(LinkMode mode, uint32_t pollPeriodMs = 1000);
+
     // Event pump: alarms, radio events, OpenThread tasklets. Call from
     // loop() as often as possible.
     static void process();

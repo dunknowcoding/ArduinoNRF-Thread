@@ -104,6 +104,7 @@ join as **child** and get promoted to **router**.
 | [`NetworkInfo`](examples/NetworkInfo) | A live mesh dashboard — role, addresses, partition, neighbor table with RSSI — using the official `otXxx()` API |
 | [`UdpBroadcast`](examples/UdpBroadcast) | Real data across the mesh: every node multicasts a numbered hello over UDP and prints what it hears |
 | [`CoapLamp`](examples/CoapLamp) | A CoAP server on every node (`GET`/`POST /led`) — the boards toggle each other's LEDs over the mesh |
+| [`ThreadCli`](examples/ThreadCli) | The full official OpenThread CLI on the serial monitor — `state`, `dataset`, `ping`, `udp`, everything `ot-cli-ftd` can do |
 
 Verified two-board output of `UdpBroadcast` (board 2's serial monitor):
 
@@ -124,6 +125,10 @@ Thread.begin();                  // platform + OpenThread instance up
 Thread.setNetwork(name, channel /*11..26*/, panId, key16 [, extPanId8]);
 Thread.start();   Thread.stop();
 Thread.process();                // call from loop() - alarms, radio, tasklets
+
+Thread.setLinkMode(ThreadClass::LINK_SED, 1000); // sleepy end device,
+                                 // 1 s poll; LINK_MED = always-on end device,
+                                 // LINK_ROUTER = full device (default)
 
 Thread.role();                   // ROLE_DISABLED/DETACHED/CHILD/ROUTER/LEADER
 Thread.roleString();             // "leader", ...
