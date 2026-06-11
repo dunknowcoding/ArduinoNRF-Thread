@@ -35,7 +35,7 @@ void setup() {
 void loop() {
   static ThreadClass::Role lastRole = ThreadClass::ROLE_DISABLED;
   static bool commissionerRequested = false;
-  static bool joinerWindowOpen = false;
+  static uint32_t renewAtMs = 0;
 
   Thread.process();
 
@@ -46,7 +46,9 @@ void loop() {
   }
 
   // Once attached, become the Commissioner; once active, open the joiner
-  // window so any device with our PSKd may join (10-minute window).
+  // window so any device with our PSKd may join. The window has a 10-minute
+  // timeout, so renew it a minute early - this keeps the node accepting
+  // joiners indefinitely. For a one-shot window, drop the renewal.
   if (!commissionerRequested && Thread.isAttached()) {
     commissionerRequested = (Thread.commissionerStart() == ThreadClass::THREAD_OK);
     if (commissionerRequested) {
@@ -54,12 +56,13 @@ void loop() {
     }
   }
 
-  if (commissionerRequested && !joinerWindowOpen && Thread.commissionerActive()) {
+  if (commissionerRequested && Thread.commissionerActive() &&
+      (renewAtMs == 0 || (int32_t)(millis() - renewAtMs) >= 0)) {
     if (Thread.commissionerAddJoiner(kPskd, 600) == ThreadClass::THREAD_OK) {
-      joinerWindowOpen = true;
-      Serial.print("commissioner active - joiners with PSKd \"");
+      renewAtMs = millis() + 9UL * 60UL * 1000UL;  // renew after 9 min
+      Serial.print("joiner window open - PSKd \"");
       Serial.print(kPskd);
-      Serial.println("\" may join for the next 10 min");
+      Serial.println("\" accepted for the next 10 min (auto-renewing)");
     }
   }
 }
