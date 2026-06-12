@@ -17,10 +17,8 @@
 // commissioning entirely from the CLI (`dataset init new`, `ifconfig up`,
 // `thread start`).
 //
-// Note: some nRF52840 clones occasionally replay stale bytes on the USB
-// serial RX path right after a command (you may see a spurious
-// "Error 35: InvalidCommand" line). The input filter below drops binary
-// noise; if a command gets garbled, just send it again.
+// The input loop accepts printable ASCII only - a cheap defense against
+// line noise on marginal USB cables/clones.
 
 #include <NiusThread.h>
 
