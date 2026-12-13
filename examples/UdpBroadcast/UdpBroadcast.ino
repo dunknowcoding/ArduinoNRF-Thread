@@ -12,8 +12,9 @@
 //   RX  from fdde:...:5d31  "hello #1 from 0x2C01"
 //
 // UDP runs through the official OpenThread API (Thread.instance()): open a
-// socket, bind a port, send to the realm-local all-nodes multicast address
-// ff03::1 - every node in the mesh receives it.
+// socket, bind a port, send to ff03::1 (full and always-listening minimal
+// Thread devices). For sleepy recipients use the attached network's
+// realm-local All Thread Nodes group, as described in the README.
 
 #include <NiusThread.h>
 
@@ -65,7 +66,7 @@ static void sendHello() {
 
   otMessageInfo info;
   memset(&info, 0, sizeof(info));
-  otIp6AddressFromString("ff03::1", &info.mPeerAddr);  // all nodes in the mesh
+  otIp6AddressFromString("ff03::1", &info.mPeerAddr);  // excludes sleepy end devices
   info.mPeerPort = kUdpPort;
 
   otMessage *msg = otUdpNewMessage(ot, NULL);

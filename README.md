@@ -17,9 +17,9 @@ C API stays one `Thread.instance()` away.
   further board with the same credentials attaches and gets promoted to Router
   as the mesh grows.
 - **CoAP built in.** Register text resources with `onCoapGet()/onCoapPost()`
-  and reach any node (or the whole mesh at `ff03::1`) with
-  `coapPost()/coapGet()` — the same protocol Matter devices and Linux
-  `coap-client` speak.
+  and reach a node with `coapPost()/coapGet()`. Multicast `coapPost()` to
+  `ff03::1` targets full Thread devices and always-listening minimal devices,
+  not sleepy end devices.
 - **Survives reboots.** The operational dataset, network key sequence and
   frame counters persist in two dedicated flash pages (OpenThread's two-swap
   settings store over raw NVMC); a rebooted node re-attaches by itself.
@@ -150,7 +150,7 @@ Thread.getEui64(buf8);           // factory-unique 64-bit id (FICR)
 Thread.coapStart();                          // server on :5683
 Thread.onCoapGet("led", []() { return "on"; });
 Thread.onCoapPost("led", [](const char *s) { /* act on s */ });
-Thread.coapPost("ff03::1", "led", "toggle"); // POST to one node or the mesh
+Thread.coapPost("ff03::1", "led", "toggle"); // POST to the always-listening group
 Thread.coapGet(addr, "led", [](const char *reply) { /* NULL on timeout */ });
 
 otInstance *ot = Thread.instance();   // the official OpenThread C API
@@ -172,8 +172,8 @@ sketch  ->  Thread (Thread.h)           friendly Arduino API
 Everything is **polled from `process()`** — interrupts only move bytes and set
 flags, so the (non-ISR-safe) OpenThread core always runs in thread context.
 The build is configured by `src/arduino-ot-config.h` (FTD role, software MAC,
-no CSL/commissioner/joiner/border-router) since Arduino cannot pass per-library
-compiler flags.
+Commissioner and Joiner enabled; no CSL receiver or border-router roles)
+because Arduino cannot pass per-library compiler flags.
 
 Persistent settings use OpenThread's two-swap flash store over raw NVMC
 writes, in two 4 KB pages directly below the bootloader (default `0xF2000`,
@@ -182,8 +182,12 @@ the core's EEPROM region, and the bootloader itself.
 
 Current limitations, by design of the bring-up scope:
 
-- No CSL receiver (sleepy-child long polling), commissioner, joiner or border
-  router roles yet.
+- No CSL receiver (sleepy-child long polling) or border-router roles.
+- `ff03::1` excludes sleepy end devices. To include them in UDP multicast, use
+  the attached network's realm-local All Thread Nodes multicast address from
+  `otThreadGetRealmLocalAllThreadNodesMulticastAddress(Thread.instance())`.
+  See the [OpenThread multicast guide](https://openthread.io/guides/thread-primer/ipv6-addressing#multicast).
+  Multicast does not confirm delivery; use per-node checks when needed.
 - One outstanding `coapGet()` at a time; CoAP payloads are text up to ~120
   bytes (use the full `otCoap` API for more).
 - Logging defaults to `OT_LOG_LEVEL_NOTE` on `Serial`.
