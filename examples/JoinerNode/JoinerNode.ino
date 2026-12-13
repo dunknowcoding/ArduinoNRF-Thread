@@ -1,3 +1,6 @@
+// nRF52840: Thread owns RADIO, RTC2 and TIMER3. Run this example
+// separately from NimBLE or other users of the same peripherals.
+
 // JoinerNode - the other half of real Thread commissioning.
 //
 // This sketch contains NO network credentials. The board discovers a nearby

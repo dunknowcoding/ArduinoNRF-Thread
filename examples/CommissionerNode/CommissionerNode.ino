@@ -1,3 +1,6 @@
+// nRF52840: Thread owns RADIO, RTC2 and TIMER3. Run this example
+// separately from NimBLE or other users of the same peripherals.
+
 // CommissionerNode - one half of real Thread commissioning.
 //
 // This board forms a network and then acts as the COMMISSIONER: it admits

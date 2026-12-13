@@ -1,3 +1,6 @@
+// nRF52840: Thread owns RADIO, RTC2 and TIMER3. Run this example
+// separately from NimBLE or other users of the same peripherals.
+
 // UdpBroadcast - send and receive real data across the Thread mesh.
 //
 // Flash this same sketch to two or more boards. Once attached, every board

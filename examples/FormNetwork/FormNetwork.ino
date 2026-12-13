@@ -1,3 +1,6 @@
+// nRF52840: Thread owns RADIO, RTC2 and TIMER3. Run this example
+// separately from NimBLE or other users of the same peripherals.
+
 // FormNetwork - the "hello world" of NiusThread.
 //
 // Flash this same sketch to one, two, or more ArduinoNRF boards:

@@ -1,3 +1,6 @@
+// nRF52840: Thread owns RADIO, RTC2 and TIMER3. Run this example
+// separately from NimBLE or other users of the same peripherals.
+
 // ThreadCli - the full OpenThread command line on the serial monitor.
 //
 // Everything the official `ot-cli-ftd` can do, over USB serial: inspect and

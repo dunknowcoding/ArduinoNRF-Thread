@@ -1,3 +1,6 @@
+// nRF52840: Thread owns RADIO, RTC2 and TIMER3. Run this example
+// separately from NimBLE or other users of the same peripherals.
+
 // CoapLamp - control LEDs across the mesh with CoAP.
 //
 // Every board runs a tiny CoAP server exposing its built-in LED:

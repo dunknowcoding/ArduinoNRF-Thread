@@ -1,3 +1,6 @@
+// nRF52840: Thread owns RADIO, RTC2 and TIMER3. Run this example
+// separately from NimBLE or other users of the same peripherals.
+
 // NetworkInfo - a live dashboard of the Thread mesh, printed every 5 s.
 //
 // Shows the node's role and addresses, the partition it belongs to, and the
