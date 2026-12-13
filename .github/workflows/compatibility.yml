@@ -1,0 +1,25 @@
+name: Compatibility
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check host contracts
+        run: |
+          python3 tests/version.py
+          c++ -std=c++11 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all -Isrc -ffunction-sections -fdata-sections tests/coap_restart.cpp src/Thread.cpp -Wl,--gc-sections -o "$RUNNER_TEMP/test"
+          "$RUNNER_TEMP/test"
+      - uses: arduino/setup-arduino-cli@81d310742121c928ea9c8bbd407b4217b432ae02
+      - name: Install board package
+        run: |
+          arduino-cli core update-index --additional-urls https://raw.githubusercontent.com/dunknowcoding/ArduinoNRF/main/package_arduinonrf_index.json
+          arduino-cli core install arduinonrf:nrf52@0.4.3 --additional-urls https://raw.githubusercontent.com/dunknowcoding/ArduinoNRF/main/package_arduinonrf_index.json
+      - name: Compile and link sketches
+        run: |
+          arduino-cli compile -b arduinonrf:nrf52:supermini_nrf52840 --library . examples/CoapLamp
