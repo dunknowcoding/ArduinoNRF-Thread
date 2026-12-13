@@ -31,6 +31,11 @@ ThreadClass &NiusThread = Thread; // alias, see ArduinoNRF_Thread.h
 namespace {
 
 otInstance *sInstance;
+volatile ThreadClass::JoinResult sJoinResult = ThreadClass::JOIN_IDLE;
+
+#if OPENTHREAD_CONFIG_COAP_API_ENABLE
+void resetCoapState();
+#endif
 
 } // namespace
 
@@ -56,6 +61,10 @@ void ThreadClass::end()
         otIp6SetEnabled(sInstance, false);
         otInstanceFinalize(sInstance);
         sInstance = nullptr;
+        sJoinResult = JOIN_IDLE;
+#if OPENTHREAD_CONFIG_COAP_API_ENABLE
+        resetCoapState();
+#endif
     }
 }
 
@@ -231,8 +240,6 @@ ThreadClass::Status ThreadClass::commissionerAddJoiner(const char *pskd, uint32_
 
 namespace {
 
-volatile ThreadClass::JoinResult sJoinResult = ThreadClass::JOIN_IDLE;
-
 extern "C" void handleJoinerDone(otError aError, void *aContext)
 {
     (void)aContext;
@@ -382,6 +389,16 @@ CoapSlot sCoapSlots[kCoapSlotCount];
 
 ThreadClass::CoapReplyHandler sCoapReplyFn;
 
+// Resources are linked into one instance. Reset only after it has finalized.
+void resetCoapState()
+{
+    for (auto &slot : sCoapSlots)
+    {
+        slot = CoapSlot{};
+    }
+    sCoapReplyFn = nullptr;
+}
+
 void coapRequestHandler(void *aContext, otMessage *aMessage, const otMessageInfo *aInfo)
 {
     CoapSlot  *slot = static_cast<CoapSlot *>(aContext);
@@ -401,10 +418,12 @@ void coapRequestHandler(void *aContext, otMessage *aMessage, const otMessageInfo
         {
             return;
         }
-        otCoapMessageInitResponse(rsp, aMessage, rspType, OT_COAP_CODE_CONTENT);
-        otCoapMessageSetPayloadMarker(rsp);
-        otMessageAppend(rsp, text, (uint16_t)strlen(text != nullptr ? text : ""));
-        if (otCoapSendResponse(sInstance, rsp, aInfo) != OT_ERROR_NONE)
+        const size_t length = text != nullptr ? strlen(text) : 0;
+        if (length > UINT16_MAX ||
+            otCoapMessageInitResponse(rsp, aMessage, rspType, OT_COAP_CODE_CONTENT) != OT_ERROR_NONE ||
+            (length != 0 && (otCoapMessageSetPayloadMarker(rsp) != OT_ERROR_NONE ||
+                             otMessageAppend(rsp, text, (uint16_t)length) != OT_ERROR_NONE)) ||
+            otCoapSendResponse(sInstance, rsp, aInfo) != OT_ERROR_NONE)
         {
             otMessageFree(rsp);
         }

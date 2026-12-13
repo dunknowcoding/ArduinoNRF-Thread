@@ -19,7 +19,7 @@
 #ifndef ARDUINONRF_THREAD_H
 #define ARDUINONRF_THREAD_H
 
-#define ARDUINONRF_THREAD_VERSION "0.1.0"
+#define ARDUINONRF_THREAD_VERSION "0.1.2"
 
 #include "Thread.h"
 

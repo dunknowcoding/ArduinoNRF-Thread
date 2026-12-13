@@ -43,6 +43,7 @@ public:
     // Bring up the platform (alarms, radio, crypto heap) and create the
     // OpenThread instance. Must be called before anything else.
     static Status begin();
+    // Clears registered CoAP handlers and pending replies. Register again after begin().
     static void   end();
     static bool   isAvailable();
 
@@ -131,11 +132,12 @@ public:
     typedef void (*CoapReplyHandler)(const char *payload); // NULL on timeout
 
     static Status coapStart(uint16_t port = 5683);
+    // Keep path strings alive until end(). A GET handler may return null for an empty response.
     static Status onCoapGet(const char *path, CoapGetHandler handler);
     static Status onCoapPost(const char *path, CoapPostHandler handler);
 
     // destAddr: any IPv6 string - a node's mesh-local address, or "ff03::1"
-    // to reach every node in the mesh (POST only).
+    // to reach listening nodes in the mesh (POST only).
     static Status coapPost(const char *destAddr, const char *path, const char *text);
     static Status coapGet(const char *destAddr, const char *path, CoapReplyHandler onReply);
 
