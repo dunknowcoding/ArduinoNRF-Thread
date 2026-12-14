@@ -1,7 +1,7 @@
 # NiusThread
 
 **Thread (OpenThread) IPv6 mesh networking** for the
-[ArduinoNRF](../ArduinoNRF) board package, running entirely on the nRF52840's
+[ArduinoNRF](https://github.com/dunknowcoding/ArduinoNRF) board package, running entirely on the nRF52840's
 **own 2.4 GHz radio**. The full OpenThread FTD stack (plus mbedtls) is vendored
 into the library and sits on a register-level IEEE 802.15.4 driver written for
 this core — no SoftDevice, no nrfx, no external radio module.
@@ -54,13 +54,11 @@ In the Arduino Library Manager it is published as **NiusThread**. The GitHub
 repository keeps the `ArduinoNRF-Thread` name because it is developed alongside
 the ArduinoNRF core.
 
-Or compile an example straight from a checkout:
+To compile from a checkout, open the repository root with ArduinoNRF
+0.4.3 installed. This command builds the example without uploading it.
 
 ```sh
-arduino-cli compile \
-  --fqbn arduinonrf:nrf52:promicro_nrf52840 \
-  --library <path-to>/ArduinoNRF-Thread \
-  <path-to>/ArduinoNRF-Thread/examples/FormNetwork
+arduino-cli compile --fqbn arduinonrf:nrf52:promicro_nrf52840 --library . examples/FormNetwork
 ```
 
 > **Bootloader layout note:** on nice!nano-style bootloaders without a
